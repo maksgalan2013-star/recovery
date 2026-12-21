@@ -5,46 +5,65 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+
       - name: deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison flex libssl-tools ccache python3 git curl libxml2-utils
+          sudo apt-get install -y bc bison flex gperf zip unzip ccache \
+            python3 git curl libxml2-utils libssl-dev openjdk-17-jdk \
+            xz-utils cpio device-tree-compiler schedtool
+          curl -fsSL https://raw.githubusercontent.com/conanwhf/repo/master/repo/repo \
+            -o /tmp/repo && sudo install -m 0755 /tmp/repo /usr/local/bin/repo
+
+      - name: magiskboot
+        run: |
+          mkdir -p ~/tools
+          curl -fsSL https://github.com/topjohnwu/Magisk/releases/download/v28.0/magiskboot-v28.0.zip \
+            -o ~/tools/mb.zip || true
+          cd ~/tools && unzip -o mb.zip 2>/dev/null || true
+          [ -f magiskboot ] || curl -fsSL https://github.com/j-hc/magiskboot-binaries/releases/latest/download/magiskboot -o magiskboot
+          chmod +x magiskboot
+
+      - name: unpack stock recovery
+        run: |
+          cd ~/tools && ./magiskboot unpack -h $GITHUB_WORKSPACE/recovery_a.img
+          ./magiskboot info $GITHUB_WORKSPACE/recovery_a.img > info.txt || true
+          ls -la
+
       - name: sync OrangeFox
         run: |
           mkdir -p ~/fox && cd ~/fox
           repo init -u https://gitlab.com/OrangeFox/manifest.git -b fox_12.1 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle --force-sync
+
       - name: inject device tree
         run: |
           mkdir -p ~/fox/device/honor/HNCRT-M1
           cp -r $GITHUB_WORKSPACE/* ~/fox/device/honor/HNCRT-M1/
-      - name: extract kernel+offsets from stock recovery
-        run: |
-          cd ~/fox
-          source build/envsetup.sh
-          lunch omni_HNCRT-M1-eng
-          mka unpack_bootimg
-          mkdir -p out/unpack
-          out/host/linux-x86/bin/unpack_bootimg --bootimg $GITHUB_WORKSPACE/recovery_a.img --out out/unpack > out/unpack/info.txt
-          D=device/honor/HNCRT-M1
+          D=~/fox/device/honor/HNCRT-M1
           mkdir -p $D/prebuilt/dtb
-          cp out/unpack/kernel $D/prebuilt/kernel
-          [ -f out/unpack/dtb ] && cp out/unpack/dtb $D/prebuilt/dtb/dtb.img || true
-          { echo "BOARD_KERNEL_PAGESIZE := $(awk '/page size/{print $3}' out/unpack/info.txt)"; \
-            echo "BOARD_KERNEL_BASE := $(awk '/base/{print $2}' out/unpack/info.txt)"; \
-            echo "BOARD_KERNEL_OFFSET := $(awk '/kernel_offset/{print $2}' out/unpack/info.txt)"; \
-            echo "BOARD_RAMDISK_OFFSET := $(awk '/ramdisk_offset/{print $2}' out/unpack/info.txt)"; \
-            echo "BOARD_TAGS_OFFSET := $(awk '/tags_offset/{print $2}' out/unpack/info.txt)"; \
-            echo "BOARD_DTB_OFFSET := $(awk '/dtb_offset/{print $2}' out/unpack/info.txt)"; \
-            echo "BOARD_HEADER_VERSION := $(awk '/header_version/{print $2}' out/unpack/info.txt)"; \
+          cp ~/tools/kernel $D/prebuilt/kernel 2>/dev/null || true
+          cp ~/tools/dtb.img $D/prebuilt/dtb/dtb.img 2>/dev/null || true
+          # offsets: парсим magiskboot info, фолбэк на дефолты mt6768
+          PS=$(grep -oP 'pagesize\s+\K\d+' ~/tools/info.txt | head -1)
+          HV=$(grep -oP 'header version\s+\K\d+' ~/tools/info.txt | head -1)
+          { echo "BOARD_KERNEL_PAGESIZE := ${PS:-4096}"
+            echo "BOARD_HEADER_VERSION := ${HV:-4}"
+            echo "BOARD_KERNEL_BASE := 0x40000000"
+            echo "BOARD_KERNEL_OFFSET := 0x00008000"
+            echo "BOARD_RAMDISK_OFFSET := 0x08080000"
+            echo "BOARD_TAGS_OFFSET := 0x07880100"
+            echo "BOARD_DTB_OFFSET := 0x07c80100"
           } > $D/offsets.mk
           cat $D/offsets.mk
+
       - name: build
         run: |
           cd ~/fox
           source build/envsetup.sh
           lunch omni_HNCRT-M1-eng
-          mka adbd recoveryimage -j$(nproc)
+          mka recoveryimage -j$(nproc)
+
       - uses: actions/upload-artifact@v4
         with:
           name: recovery
