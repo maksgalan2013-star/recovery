@@ -36,7 +36,7 @@ jobs:
           cp $GITHUB_WORKSPACE/recovery.fstab $GITHUB_WORKSPACE/vendorsetup.sh $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
           cp -r $GITHUB_WORKSPACE/vendor_recovery/* $D/vendor_recovery/ 2>/dev/null || true
 
-      - name: unpack stock recovery -> kernel/dtb
+      - name: unpack stock recovery -> kernel/dtb (handles VNDBOOT)
         run: |
           python3 << 'PYEOF'
           import struct, os
@@ -44,23 +44,36 @@ jobs:
           out = os.environ['GITHUB_WORKSPACE'] + '/unpack'
           os.makedirs(out, exist_ok=True)
           data = open(img,'rb').read()
-          assert data[:8] == b'ANDROID!', "Bad magic"
-          ks = struct.unpack('<I', data[0x08:0x0C])[0]
-          rs = struct.unpack('<I', data[0x10:0x14])[0]
-          ps = struct.unpack('<I', data[0x20:0x24])[0]
-          hv = struct.unpack('<I', data[0x24:0x28])[0]
-          def al(x,p): return ((x+p-1)//p)*p
-          ko = ps
-          ro = al(ko+ks, ps)
-          do = al(ro+rs, ps)
-          open(out+'/kernel','wb').write(data[ko:ko+ks])
-          open(out+'/ramdisk','wb').write(data[ro:ro+rs])
-          ds=0
-          if hv>=3:
-              ds = struct.unpack('<I', data[0x4C:0x50])[0]
-              if ds>0: open(out+'/dtb.img','wb').write(data[do:do+ds])
-          open(out+'/info.txt','w').write(f"pagesize {ps}\nheader_version {hv}\n")
-          print("pagesize",ps,"hv",hv,"kernel",ks,"ramdisk",rs,"dtb",ds)
+          magic = data[:8]
+          ps = 4096
+          hv = 4
+          ks = 0
+          ds = 0
+          if magic == b'ANDROID!':
+              ks = struct.unpack('<I', data[0x08:0x0C])[0]
+              rs = struct.unpack('<I', data[0x10:0x14])[0]
+              ps = struct.unpack('<I', data[0x20:0x24])[0]
+              hv = struct.unpack('<I', data[0x24:0x28])[0]
+              def al(x,p): return ((x+p-1)//p)*p
+              ko = ps
+              ro = al(ko+ks, ps)
+              do = al(ro+rs, ps)
+              open(out+'/kernel','wb').write(data[ko:ko+ks])
+              open(out+'/ramdisk','wb').write(data[ro:ro+rs])
+              if hv>=3:
+                  ds = struct.unpack('<I', data[0x4C:0x50])[0]
+                  if ds>0: open(out+'/dtb.img','wb').write(data[do:do+ds])
+          elif magic[:7] == b'VNDBOOT':
+              hv = struct.unpack('<I', data[0x08:0x0C])[0]
+              ps = struct.unpack('<I', data[0x0C:0x10])[0]
+              ds = struct.unpack('<I', data[0x30:0x34])[0]
+              ko = ps
+              ks = len(data) - ds - ps
+              if ks > 0: open(out+'/kernel','wb').write(data[ko:ko+ks])
+              if ds > 0: open(out+'/dtb.img','wb').write(data[len(data)-ds:])
+          else:
+              raise Exception("Unknown magic: " + str(magic))
+          print("magic", magic, "ps", ps, "hv", hv, "ks", ks, "ds", ds)
           PYEOF
 
       - name: prepare prebuilt + offsets + fox exports
@@ -68,8 +81,8 @@ jobs:
           D=~/fox/device/honor/HNCRT-M1
           cp $GITHUB_WORKSPACE/unpack/kernel $D/prebuilt/kernel
           [ -f $GITHUB_WORKSPACE/unpack/dtb.img ] && cp $GITHUB_WORKSPACE/unpack/dtb.img $D/prebuilt/dtb/dtb.img || true
-          PS=$(grep -oP 'pagesize\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt)
-          HV=$(grep -oP 'header_version\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt)
+          PS=$(grep -oP 'pagesize\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt 2>/dev/null || echo "4096")
+          HV=$(grep -oP 'header_version\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt 2>/dev/null || echo "4")
           cat > $D/offsets.mk << EOF
           BOARD_KERNEL_PAGESIZE := ${PS:-4096}
           BOARD_HEADER_VERSION := ${HV:-4}
@@ -79,7 +92,6 @@ jobs:
           BOARD_TAGS_OFFSET := 0x07880100
           BOARD_DTB_OFFSET := 0x07c80100
           EOF
-          # критичные экспорты для VAB-устройства на fox_12.1 [[wiki building tips E/F/J]]
           cat >> $D/vendorsetup.sh << 'EOF'
           export FOX_AB_DEVICE=1
           export FOX_VIRTUAL_AB_DEVICE=1
