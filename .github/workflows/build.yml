@@ -15,21 +15,6 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/conanwhf/repo/master/repo/repo \
             -o /tmp/repo && sudo install -m 0755 /tmp/repo /usr/local/bin/repo
 
-      - name: magiskboot
-        run: |
-          mkdir -p ~/tools
-          curl -fsSL https://github.com/topjohnwu/Magisk/releases/download/v28.0/magiskboot-v28.0.zip \
-            -o ~/tools/mb.zip || true
-          cd ~/tools && unzip -o mb.zip 2>/dev/null || true
-          [ -f magiskboot ] || curl -fsSL https://github.com/j-hc/magiskboot-binaries/releases/latest/download/magiskboot -o magiskboot
-          chmod +x magiskboot
-
-      - name: unpack stock recovery
-        run: |
-          cd ~/tools && ./magiskboot unpack -h $GITHUB_WORKSPACE/recovery_a.img
-          ./magiskboot info $GITHUB_WORKSPACE/recovery_a.img > info.txt || true
-          ls -la
-
       - name: sync OrangeFox
         run: |
           mkdir -p ~/fox && cd ~/fox
@@ -38,24 +23,84 @@ jobs:
 
       - name: inject device tree
         run: |
-          mkdir -p ~/fox/device/honor/HNCRT-M1
-          cp -r $GITHUB_WORKSPACE/* ~/fox/device/honor/HNCRT-M1/
           D=~/fox/device/honor/HNCRT-M1
-          mkdir -p $D/prebuilt/dtb
-          cp ~/tools/kernel $D/prebuilt/kernel 2>/dev/null || true
-          cp ~/tools/dtb.img $D/prebuilt/dtb/dtb.img 2>/dev/null || true
-          # offsets: парсим magiskboot info, фолбэк на дефолты mt6768
-          PS=$(grep -oP 'pagesize\s+\K\d+' ~/tools/info.txt | head -1)
-          HV=$(grep -oP 'header version\s+\K\d+' ~/tools/info.txt | head -1)
-          { echo "BOARD_KERNEL_PAGESIZE := ${PS:-4096}"
-            echo "BOARD_HEADER_VERSION := ${HV:-4}"
-            echo "BOARD_KERNEL_BASE := 0x40000000"
-            echo "BOARD_KERNEL_OFFSET := 0x00008000"
-            echo "BOARD_RAMDISK_OFFSET := 0x08080000"
-            echo "BOARD_TAGS_OFFSET := 0x07880100"
-            echo "BOARD_DTB_OFFSET := 0x07c80100"
-          } > $D/offsets.mk
+          mkdir -p $D/prebuilt/dtb $D/vendor_recovery
+          cp $GITHUB_WORKSPACE/AndroidProducts.mk $D/
+          cp $GITHUB_WORKSPACE/omni_HNCRT-M1.mk $D/
+          cp $GITHUB_WORKSPACE/BoardConfig.mk $D/
+          cp $GITHUB_WORKSPACE/FoxBoardConfig.mk $D/
+          cp $GITHUB_WORKSPACE/device.mk $D/
+          cp $GITHUB_WORKSPACE/recovery.fstab $D/
+          cp $GITHUB_WORKSPACE/vendorsetup.sh $D/
+          cp $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
+          cp -r $GITHUB_WORKSPACE/vendor_recovery/* $D/vendor_recovery/ 2>/dev/null || true
+
+      - name: unpack stock recovery
+        run: |
+          python3 << 'PYEOF'
+          import struct, os
+          img = os.environ['GITHUB_WORKSPACE'] + '/recovery_a.img'
+          out = os.environ['GITHUB_WORKSPACE'] + '/unpack'
+          os.makedirs(out, exist_ok=True)
+          with open(img, 'rb') as f:
+              data = f.read()
+          assert data[:8] == b'ANDROID!', "Bad magic"
+          kernel_size = struct.unpack('<I', data[0x08:0x0C])[0]
+          kernel_addr = struct.unpack('<I', data[0x0C:0x10])[0]
+          ramdisk_size = struct.unpack('<I', data[0x10:0x14])[0]
+          ramdisk_addr = struct.unpack('<I', data[0x14:0x18])[0]
+          tags_addr = struct.unpack('<I', data[0x1C:0x20])[0]
+          page_size = struct.unpack('<I', data[0x20:0x24])[0]
+          header_version = struct.unpack('<I', data[0x24:0x28])[0]
+          def align(x, p): return ((x + p - 1) // p) * p
+          ko = page_size
+          ro = align(ko + kernel_size, page_size)
+          do = align(ro + ramdisk_size, page_size)
+          with open(out + '/kernel', 'wb') as f:
+              f.write(data[ko:ko + kernel_size])
+          with open(out + '/ramdisk', 'wb') as f:
+              f.write(data[ro:ro + ramdisk_size])
+          dtb_size = 0
+          dtb_addr = 0
+          if header_version >= 3:
+              header_size = struct.unpack('<I', data[0x48:0x4C])[0]
+              dtb_size = struct.unpack('<I', data[0x4C:0x50])[0]
+              dtb_addr = struct.unpack('<Q', data[0x50:0x58])[0]
+              if dtb_size > 0:
+                  with open(out + '/dtb.img', 'wb') as f:
+                      f.write(data[do:do + dtb_size])
+          info = f"""pagesize {page_size}
+          header_version {header_version}
+          kernel_addr 0x{kernel_addr:08x}
+          ramdisk_addr 0x{ramdisk_addr:08x}
+          tags_addr 0x{tags_addr:08x}
+          dtb_addr 0x{dtb_addr:016x}
+          kernel_size {kernel_size}
+          ramdisk_size {ramdisk_size}
+          dtb_size {dtb_size}"""
+          with open(out + '/info.txt', 'w') as f:
+              f.write(info)
+          print(info)
+          PYEOF
+
+      - name: prepare prebuilt
+        run: |
+          D=~/fox/device/honor/HNCRT-M1
+          cp $GITHUB_WORKSPACE/unpack/kernel $D/prebuilt/kernel
+          [ -f $GITHUB_WORKSPACE/unpack/dtb.img ] && cp $GITHUB_WORKSPACE/unpack/dtb.img $D/prebuilt/dtb/dtb.img || true
+          PS=$(grep -oP 'pagesize\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt | head -1)
+          HV=$(grep -oP 'header_version\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt | head -1)
+          cat > $D/offsets.mk << EOF
+          BOARD_KERNEL_PAGESIZE := ${PS:-4096}
+          BOARD_HEADER_VERSION := ${HV:-4}
+          BOARD_KERNEL_BASE := 0x40000000
+          BOARD_KERNEL_OFFSET := 0x00008000
+          BOARD_RAMDISK_OFFSET := 0x08080000
+          BOARD_TAGS_OFFSET := 0x07880100
+          BOARD_DTB_OFFSET := 0x07c80100
+          EOF
           cat $D/offsets.mk
+          ls -la $D/prebuilt/ $D/prebuilt/dtb/
 
       - name: build
         run: |
