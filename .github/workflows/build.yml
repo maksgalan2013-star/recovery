@@ -1,42 +1,4 @@
-name: OrangeFox
-on: [push, workflow_dispatch]
-jobs:
-  build:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
-          sudo docker system prune -af || true
-          sudo rm -rf /usr/local/share/boost /opt/microsoft
-          sudo apt-get clean
-          df -h /
-
-      - name: deps
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bc bison flex gperf zip unzip ccache \
-            python3 python3-pip git curl libxml2-utils libssl-dev \
-            openjdk-17-jdk xz-utils cpio device-tree-compiler schedtool repo
-
-      - name: sync OrangeFox (fox_12.1 via official script)
-        run: |
-          mkdir -p ~/work && cd ~/work
-          git clone https://gitlab.com/OrangeFox/sync.git
-          cd sync
-          yes | ./orangefox_sync.sh --branch 12.1 --path ~/fox
-
-      - name: inject device tree
-        run: |
-          D=~/fox/device/honor/HNCRT-M1
-          mkdir -p $D/prebuilt/dtb $D/vendor_recovery
-          cp $GITHUB_WORKSPACE/*.mk $D/
-          cp $GITHUB_WORKSPACE/recovery.fstab $GITHUB_WORKSPACE/vendorsetup.sh $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
-          cp -r $GITHUB_WORKSPACE/vendor_recovery/* $D/vendor_recovery/ 2>/dev/null || true
-
-      - name: unpack stock recovery -> kernel/dtb (handles VNDBOOT)
+      - name: unpack stock recovery -> kernel/dtb (handles VNDRBOOT)
         run: |
           python3 << 'PYEOF'
           import struct, os
@@ -45,6 +7,7 @@ jobs:
           os.makedirs(out, exist_ok=True)
           data = open(img,'rb').read()
           magic = data[:8]
+          print("magic:", magic)
           ps = 4096
           hv = 4
           ks = 0
@@ -63,55 +26,33 @@ jobs:
               if hv>=3:
                   ds = struct.unpack('<I', data[0x4C:0x50])[0]
                   if ds>0: open(out+'/dtb.img','wb').write(data[do:do+ds])
-          elif magic[:7] == b'VNDBOOT':
+          elif magic == b'VNDRBOOT':
+              # Vendor Boot Image header (Android v3/v4)
               hv = struct.unpack('<I', data[0x08:0x0C])[0]
               ps = struct.unpack('<I', data[0x0C:0x10])[0]
-              ds = struct.unpack('<I', data[0x30:0x34])[0]
+              ks = struct.unpack('<I', data[0x10:0x14])[0]
+              # rs = struct.unpack('<I', data[0x14:0x18])[0]  # vendor_ramdisk (в другом разделе)
+              # ss = struct.unpack('<I', data[0x18:0x1C])[0]  # second
+              def al(x,p): return ((x+p-1)//p)*p
               ko = ps
-              ks = len(data) - ds - ps
-              if ks > 0: open(out+'/kernel','wb').write(data[ko:ko+ks])
-              if ds > 0: open(out+'/dtb.img','wb').write(data[len(data)-ds:])
+              if hv >= 3:
+                  # header_size @ 0x20, dtb_size @ 0x24, dtb_addr @ 0x28 (v3)
+                  # Для v4: vendor_ramdisk_table_size @ 0x30
+                  ds = struct.unpack('<I', data[0x24:0x28])[0]
+                  # kernel идёт сразу после header, dtb — в конце файла
+                  hs = struct.unpack('<I', data[0x20:0x24])[0]
+                  ko = hs
+                  if ds > 0:
+                      open(out+'/dtb.img','wb').write(data[-ds:])
+              else:
+                  # v2: kernel после page_size, dtb_size может быть 0
+                  pass
+              if ks > 0:
+                  open(out+'/kernel','wb').write(data[ko:ko+ks])
+              print("VNDRBOOT: hv=%d ps=%d ks=%d ds=%d" % (hv, ps, ks, ds))
           else:
               raise Exception("Unknown magic: " + str(magic))
-          print("magic", magic, "ps", ps, "hv", hv, "ks", ks, "ds", ds)
+          print("DONE: kernel=%d dtb=%d" % (
+              os.path.getsize(out+'/kernel') if os.path.exists(out+'/kernel') else 0,
+              os.path.getsize(out+'/dtb.img') if os.path.exists(out+'/dtb.img') else 0))
           PYEOF
-
-      - name: prepare prebuilt + offsets + fox exports
-        run: |
-          D=~/fox/device/honor/HNCRT-M1
-          cp $GITHUB_WORKSPACE/unpack/kernel $D/prebuilt/kernel
-          [ -f $GITHUB_WORKSPACE/unpack/dtb.img ] && cp $GITHUB_WORKSPACE/unpack/dtb.img $D/prebuilt/dtb/dtb.img || true
-          PS=$(grep -oP 'pagesize\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt 2>/dev/null || echo "4096")
-          HV=$(grep -oP 'header_version\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt 2>/dev/null || echo "4")
-          cat > $D/offsets.mk << EOF
-          BOARD_KERNEL_PAGESIZE := ${PS:-4096}
-          BOARD_HEADER_VERSION := ${HV:-4}
-          BOARD_KERNEL_BASE := 0x40000000
-          BOARD_KERNEL_OFFSET := 0x00008000
-          BOARD_RAMDISK_OFFSET := 0x08080000
-          BOARD_TAGS_OFFSET := 0x07880100
-          BOARD_DTB_OFFSET := 0x07c80100
-          EOF
-          cat >> $D/vendorsetup.sh << 'EOF'
-          export FOX_AB_DEVICE=1
-          export FOX_VIRTUAL_AB_DEVICE=1
-          export OF_DEFAULT_KEYMASTER_VERSION=4.1
-          export FOX_VANILLA_BUILD=1
-          export OF_FORCE_PREBUILT_KERNEL=1
-          EOF
-
-      - name: build
-        run: |
-          cd ~/fox
-          source build/envsetup.sh
-          lunch omni_HNCRT-M1-eng
-          export USE_CCACHE=1 && ccache -M 5G
-          mka recoveryimage -j$(nproc) 2>&1 | tee build.log
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: recovery
-          path: |
-            ~/fox/out/target/product/HNCRT-M1/recovery.img
-            ~/fox/out/target/product/HNCRT-M1/OrangeFox-*.img
-            ~/fox/build.log
