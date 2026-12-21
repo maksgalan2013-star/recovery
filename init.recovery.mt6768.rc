@@ -1,0 +1,41 @@
+# init.recovery.mt6768.rc
+# Honor CRT-LX1 (HNCRT-M1) - Crypto HALs for FBE decryption
+
+on init
+    # Стандартные переменные окружения для vendor-HAL'ов
+    export ANDROID_ROOT /system
+    export ANDROID_DATA /data
+    export EXTERNAL_STORAGE /data/media
+    export LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib
+    export ANDROID_TZDATA_ROOT /apex/com.android.tzdata
+
+    # Создаём необходимые директории для vold/крипто
+    mkdir /data/vendor 0771 system system
+    mkdir /data/vendor/tee 0770 system system
+    mkdir /data/misc/vold 0700 root root
+    mkdir /metadata/vold 0700 root root
+    mkdir /metadata/vold/metadata_encryption 0700 root root
+
+# TEE daemon (Trustonic)
+service teecd /vendor/bin/teecd
+    class early_hal
+    user root
+    group root system readproc
+
+# TEE HAL (Honor)
+service vendor.libteec-3-0 /vendor/bin/hw/vendor.honor.hardware.libteec@3.0-service
+    class early_hal
+    user system
+    group system
+
+# Gatekeeper (хранение PIN/пароля)
+service vendor.gatekeeper-1-0 /vendor/bin/hw/android.hardware.gatekeeper@1.0-service
+    class early_hal
+    user system
+    group system
+
+# Keymint (Keymaster, криптооперации)
+service vendor.keymint-hn /vendor/bin/hw/android.hardware.security.keymint-service-hn
+    class early_hal
+    user system
+    group system

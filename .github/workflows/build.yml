@@ -1,0 +1,51 @@
+name: OrangeFox
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-tools ccache python3 git curl libxml2-utils
+      - name: sync OrangeFox
+        run: |
+          mkdir -p ~/fox && cd ~/fox
+          repo init -u https://gitlab.com/OrangeFox/manifest.git -b fox_12.1 --depth=1
+          repo sync -c -j$(nproc) --no-tags --no-clone-bundle --force-sync
+      - name: inject device tree
+        run: |
+          mkdir -p ~/fox/device/honor/HNCRT-M1
+          cp -r $GITHUB_WORKSPACE/* ~/fox/device/honor/HNCRT-M1/
+      - name: extract kernel+offsets from stock recovery
+        run: |
+          cd ~/fox
+          source build/envsetup.sh
+          lunch omni_HNCRT-M1-eng
+          mka unpack_bootimg
+          mkdir -p out/unpack
+          out/host/linux-x86/bin/unpack_bootimg --bootimg $GITHUB_WORKSPACE/recovery_a.img --out out/unpack > out/unpack/info.txt
+          D=device/honor/HNCRT-M1
+          mkdir -p $D/prebuilt/dtb
+          cp out/unpack/kernel $D/prebuilt/kernel
+          [ -f out/unpack/dtb ] && cp out/unpack/dtb $D/prebuilt/dtb/dtb.img || true
+          { echo "BOARD_KERNEL_PAGESIZE := $(awk '/page size/{print $3}' out/unpack/info.txt)"; \
+            echo "BOARD_KERNEL_BASE := $(awk '/base/{print $2}' out/unpack/info.txt)"; \
+            echo "BOARD_KERNEL_OFFSET := $(awk '/kernel_offset/{print $2}' out/unpack/info.txt)"; \
+            echo "BOARD_RAMDISK_OFFSET := $(awk '/ramdisk_offset/{print $2}' out/unpack/info.txt)"; \
+            echo "BOARD_TAGS_OFFSET := $(awk '/tags_offset/{print $2}' out/unpack/info.txt)"; \
+            echo "BOARD_DTB_OFFSET := $(awk '/dtb_offset/{print $2}' out/unpack/info.txt)"; \
+            echo "BOARD_HEADER_VERSION := $(awk '/header_version/{print $2}' out/unpack/info.txt)"; \
+          } > $D/offsets.mk
+          cat $D/offsets.mk
+      - name: build
+        run: |
+          cd ~/fox
+          source build/envsetup.sh
+          lunch omni_HNCRT-M1-eng
+          mka adbd recoveryimage -j$(nproc)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recovery
+          path: ~/fox/out/target/product/HNCRT-M1/recovery.img

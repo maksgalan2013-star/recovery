@@ -1,0 +1,56 @@
+# === Logical (super / qti_dynamic_partitions), Virtual A/B ===
+/dev/block/mapper/system      /system      erofs ro flags=display="System";slotselect;logical;avb
+/dev/block/mapper/vendor      /vendor      erofs ro flags=display="Vendor";slotselect;logical;avb
+/dev/block/mapper/odm         /odm         erofs ro flags=display="ODM";slotselect;logical;avb
+/dev/block/mapper/system_ext  /system_ext  erofs ro flags=display="SystemExt";slotselect;logical;avb
+/dev/block/mapper/cust        /cust        erofs ro flags=display="Cust";slotselect;logical;avb
+/dev/block/mapper/product     /product     erofs ro flags=display="Product";slotselect;logical;avb
+/dev/block/mapper/product_h   /product_h   erofs ro flags=display="ProductH";slotselect;logical;avb
+/dev/block/mapper/version     /version     erofs ro flags=display="Version";slotselect;logical;avb
+/dev/block/mapper/preload     /preload     erofs ro flags=display="Preload";slotselect;logical;avb
+/dev/block/mapper/preas       /preas       erofs ro flags=display="Preas";slotselect;logical;avb
+/dev/block/mapper/preavs      /preavs      erofs ro flags=display="Preavs";slotselect;logical;avb
+
+# === Physical mount ===
+/dev/block/by-name/metadata   /metadata    ext4  noatime,nosuid,nodev,discard wait,check,formattable,flags=display="Metadata"
+/dev/block/by-name/userdata   /data        f2fs  noatime,nosuid,nodev,discard latemount,quota,resize,checkpoint=fs,fileencryption=aes-256-xts:aes-256-cts:v2,keydirectory=/metadata/vold/metadata_encryption,flags=display="Data";datamedia
+/dev/block/by-name/log        /log         ext4  noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,nofail,flags=display="Log"
+/dev/block/by-name/cache      /cache       ext4  noatime,nosuid,nodev,noauto_da_alloc,discard wait,check,formattable,flags=display="Cache"
+/dev/block/by-name/protect1   /mnt/vendor/protect_f ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable,flags=display="ProtectF"
+/dev/block/by-name/protect2   /mnt/vendor/protect_s ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable,flags=display="ProtectS"
+/dev/block/by-name/nvdata     /mnt/vendor/nvdata ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable,flags=display="NVData"
+/dev/block/by-name/nvcfg      /mnt/vendor/nvcfg  ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable,flags=display="NVCfg"
+/dev/block/by-name/persist    /mnt/vendor/persist ext4 noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc wait,check,formattable,flags=display="Persist"
+
+# === Raw backup-only (имена из by-name!) ===
+/dev/block/by-name/boot_a               /boot            emmc defaults defaults flags=display="Boot";backup=1
+/dev/block/by-name/ramdisk_a            /ramdisk         emmc defaults defaults flags=display="Ramdisk";backup=1
+/dev/block/by-name/dtbo_a               /dtbo            emmc defaults defaults flags=display="DTBO";backup=1
+/dev/block/by-name/lk_a                 /lk              emmc defaults defaults flags=display="LK";backup=1
+/dev/block/by-name/vbmeta_a             /vbmeta          emmc defaults defaults flags=display="VBMeta";backup=1
+/dev/block/by-name/vbmeta_system_a      /vbmeta_system   emmc defaults defaults flags=display="VBMetaSystem";backup=1
+/dev/block/by-name/vbmeta_vendor_a      /vbmeta_vendor   emmc defaults defaults flags=display="VBMetaVendor";backup=1
+/dev/block/by-name/recovery_a           /recovery        emmc defaults defaults flags=display="Recovery";backup=1
+/dev/block/by-name/recovery_ramdisk_a   /recovery_ramdisk emmc defaults defaults flags=display="RecoveryRamdisk";backup=1
+/dev/block/by-name/recovery_vendor_a    /recovery_vendor emmc defaults defaults flags=display="RecoveryVendor";backup=1
+/dev/block/by-name/recovery_vbmeta_a    /recovery_vbmeta emmc defaults defaults flags=display="RecoveryVBMeta";backup=1
+/dev/block/by-name/patch_a              /patch_hn        emmc defaults defaults flags=display="PatchHN";backup=1
+/dev/block/by-name/logo                 /logo            emmc defaults defaults flags=display="Logo";backup=1
+/dev/block/by-name/expdb                /expdb           emmc defaults defaults flags=display="Expdb";backup=1
+/dev/block/by-name/seccfg               /seccfg          emmc defaults defaults flags=display="SecCfg";backup=1
+/dev/block/by-name/tee_a                /tee_a           emmc defaults defaults flags=display="TEE";backup=1
+/dev/block/by-name/scp_a                /scp_a           emmc defaults defaults flags=display="SCP";backup=1
+/dev/block/by-name/sspm_a               /sspm_a          emmc defaults defaults flags=display="SSPM";backup=1
+/dev/block/by-name/gz_a                 /gz_a            emmc defaults defaults flags=display="GZ";backup=1
+/dev/block/by-name/spmfw_a              /spmfw_a         emmc defaults defaults flags=display="SPMFW";backup=1
+/dev/block/by-name/md1img_a             /md1img          emmc defaults defaults flags=display="Modem";backup=1
+/dev/block/by-name/md1dsp_a             /md1dsp          emmc defaults defaults flags=display="ModemDSP";backup=1
+/dev/block/by-name/boot_para            /boot_para       emmc defaults defaults flags=display="BootPara";backup=1
+/dev/block/by-name/para                 /para            emmc defaults defaults flags=display="Para";backup=1
+/dev/block/by-name/misc                 /misc            emmc defaults defaults flags=display="Misc";backup=1
+/dev/block/by-name/frp                  /frp             emmc defaults defaults flags=display="FRP";backup=1
+/dev/block/by-name/nvram                /nvram           emmc defaults defaults flags=display="NVRam";backup=1
+/dev/block/by-name/proinfo              /proinfo         emmc defaults defaults flags=display="ProInfo";backup=1
+/dev/block/by-name/oeminfo              /oeminfo         emmc defaults defaults flags=display="OemInfo";backup=1
+/dev/block/mmcblk0boot0                 /preloader_a     emmc defaults defaults flags=display="PreloaderA";backup=1
+/dev/block/mmcblk0boot1                 /preloader_b     emmc defaults defaults flags=display="PreloaderB";backup=1
