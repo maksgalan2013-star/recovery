@@ -10,10 +10,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison flex gperf zip unzip ccache \
-            python3 git curl libxml2-utils libssl-dev openjdk-17-jdk \
-            xz-utils cpio device-tree-compiler schedtool
-          curl -fsSL https://raw.githubusercontent.com/conanwhf/repo/master/repo/repo \
-            -o /tmp/repo && sudo install -m 0755 /tmp/repo /usr/local/bin/repo
+            python3 python3-pip git curl libxml2-utils libssl-dev openjdk-17-jdk \
+            xz-utils cpio device-tree-compiler schedtool repo
+          pip3 install gdown
 
       - name: sync OrangeFox
         run: |
@@ -69,15 +68,7 @@ jobs:
               if dtb_size > 0:
                   with open(out + '/dtb.img', 'wb') as f:
                       f.write(data[do:do + dtb_size])
-          info = f"""pagesize {page_size}
-          header_version {header_version}
-          kernel_addr 0x{kernel_addr:08x}
-          ramdisk_addr 0x{ramdisk_addr:08x}
-          tags_addr 0x{tags_addr:08x}
-          dtb_addr 0x{dtb_addr:016x}
-          kernel_size {kernel_size}
-          ramdisk_size {ramdisk_size}
-          dtb_size {dtb_size}"""
+          info = f"pagesize {page_size}\nheader_version {header_version}\nkernel_addr 0x{kernel_addr:08x}\nramdisk_addr 0x{ramdisk_addr:08x}\ntags_addr 0x{tags_addr:08x}\ndtb_addr 0x{dtb_addr:016x}\nkernel_size {kernel_size}\nramdisk_size {ramdisk_size}\ndtb_size {dtb_size}"
           with open(out + '/info.txt', 'w') as f:
               f.write(info)
           print(info)
