@@ -6,81 +6,70 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
+          sudo docker system prune -af || true
+          sudo rm -rf /usr/local/share/boost /opt/microsoft
+          sudo apt-get clean
+          df -h /
+
       - name: deps
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison flex gperf zip unzip ccache \
-            python3 python3-pip git curl libxml2-utils libssl-dev openjdk-17-jdk \
-            xz-utils cpio device-tree-compiler schedtool repo
-          pip3 install gdown
+            python3 python3-pip git curl libxml2-utils libssl-dev \
+            openjdk-17-jdk xz-utils cpio device-tree-compiler schedtool repo
 
-      - name: sync OrangeFox
+      - name: sync OrangeFox (fox_12.1 via official script)
         run: |
-          mkdir -p ~/fox && cd ~/fox
-          repo init -u https://gitlab.com/OrangeFox/manifest.git -b fox_12.1 --depth=1
-          repo sync -c -j$(nproc) --no-tags --no-clone-bundle --force-sync
+          mkdir -p ~/work && cd ~/work
+          git clone https://gitlab.com/OrangeFox/sync.git
+          cd sync
+          yes | ./orangefox_sync.sh --branch 12.1 --path ~/fox
 
       - name: inject device tree
         run: |
           D=~/fox/device/honor/HNCRT-M1
           mkdir -p $D/prebuilt/dtb $D/vendor_recovery
-          cp $GITHUB_WORKSPACE/AndroidProducts.mk $D/
-          cp $GITHUB_WORKSPACE/omni_HNCRT-M1.mk $D/
-          cp $GITHUB_WORKSPACE/BoardConfig.mk $D/
-          cp $GITHUB_WORKSPACE/FoxBoardConfig.mk $D/
-          cp $GITHUB_WORKSPACE/device.mk $D/
-          cp $GITHUB_WORKSPACE/recovery.fstab $D/
-          cp $GITHUB_WORKSPACE/vendorsetup.sh $D/
-          cp $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
+          cp $GITHUB_WORKSPACE/*.mk $D/
+          cp $GITHUB_WORKSPACE/recovery.fstab $GITHUB_WORKSPACE/vendorsetup.sh $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
           cp -r $GITHUB_WORKSPACE/vendor_recovery/* $D/vendor_recovery/ 2>/dev/null || true
 
-      - name: unpack stock recovery
+      - name: unpack stock recovery -> kernel/dtb
         run: |
           python3 << 'PYEOF'
           import struct, os
           img = os.environ['GITHUB_WORKSPACE'] + '/recovery_a.img'
           out = os.environ['GITHUB_WORKSPACE'] + '/unpack'
           os.makedirs(out, exist_ok=True)
-          with open(img, 'rb') as f:
-              data = f.read()
+          data = open(img,'rb').read()
           assert data[:8] == b'ANDROID!', "Bad magic"
-          kernel_size = struct.unpack('<I', data[0x08:0x0C])[0]
-          kernel_addr = struct.unpack('<I', data[0x0C:0x10])[0]
-          ramdisk_size = struct.unpack('<I', data[0x10:0x14])[0]
-          ramdisk_addr = struct.unpack('<I', data[0x14:0x18])[0]
-          tags_addr = struct.unpack('<I', data[0x1C:0x20])[0]
-          page_size = struct.unpack('<I', data[0x20:0x24])[0]
-          header_version = struct.unpack('<I', data[0x24:0x28])[0]
-          def align(x, p): return ((x + p - 1) // p) * p
-          ko = page_size
-          ro = align(ko + kernel_size, page_size)
-          do = align(ro + ramdisk_size, page_size)
-          with open(out + '/kernel', 'wb') as f:
-              f.write(data[ko:ko + kernel_size])
-          with open(out + '/ramdisk', 'wb') as f:
-              f.write(data[ro:ro + ramdisk_size])
-          dtb_size = 0
-          dtb_addr = 0
-          if header_version >= 3:
-              header_size = struct.unpack('<I', data[0x48:0x4C])[0]
-              dtb_size = struct.unpack('<I', data[0x4C:0x50])[0]
-              dtb_addr = struct.unpack('<Q', data[0x50:0x58])[0]
-              if dtb_size > 0:
-                  with open(out + '/dtb.img', 'wb') as f:
-                      f.write(data[do:do + dtb_size])
-          info = f"pagesize {page_size}\nheader_version {header_version}\nkernel_addr 0x{kernel_addr:08x}\nramdisk_addr 0x{ramdisk_addr:08x}\ntags_addr 0x{tags_addr:08x}\ndtb_addr 0x{dtb_addr:016x}\nkernel_size {kernel_size}\nramdisk_size {ramdisk_size}\ndtb_size {dtb_size}"
-          with open(out + '/info.txt', 'w') as f:
-              f.write(info)
-          print(info)
+          ks = struct.unpack('<I', data[0x08:0x0C])[0]
+          rs = struct.unpack('<I', data[0x10:0x14])[0]
+          ps = struct.unpack('<I', data[0x20:0x24])[0]
+          hv = struct.unpack('<I', data[0x24:0x28])[0]
+          def al(x,p): return ((x+p-1)//p)*p
+          ko = ps
+          ro = al(ko+ks, ps)
+          do = al(ro+rs, ps)
+          open(out+'/kernel','wb').write(data[ko:ko+ks])
+          open(out+'/ramdisk','wb').write(data[ro:ro+rs])
+          ds=0
+          if hv>=3:
+              ds = struct.unpack('<I', data[0x4C:0x50])[0]
+              if ds>0: open(out+'/dtb.img','wb').write(data[do:do+ds])
+          open(out+'/info.txt','w').write(f"pagesize {ps}\nheader_version {hv}\n")
+          print("pagesize",ps,"hv",hv,"kernel",ks,"ramdisk",rs,"dtb",ds)
           PYEOF
 
-      - name: prepare prebuilt
+      - name: prepare prebuilt + offsets + fox exports
         run: |
           D=~/fox/device/honor/HNCRT-M1
           cp $GITHUB_WORKSPACE/unpack/kernel $D/prebuilt/kernel
           [ -f $GITHUB_WORKSPACE/unpack/dtb.img ] && cp $GITHUB_WORKSPACE/unpack/dtb.img $D/prebuilt/dtb/dtb.img || true
-          PS=$(grep -oP 'pagesize\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt | head -1)
-          HV=$(grep -oP 'header_version\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt | head -1)
+          PS=$(grep -oP 'pagesize\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt)
+          HV=$(grep -oP 'header_version\s+\K\d+' $GITHUB_WORKSPACE/unpack/info.txt)
           cat > $D/offsets.mk << EOF
           BOARD_KERNEL_PAGESIZE := ${PS:-4096}
           BOARD_HEADER_VERSION := ${HV:-4}
@@ -90,17 +79,27 @@ jobs:
           BOARD_TAGS_OFFSET := 0x07880100
           BOARD_DTB_OFFSET := 0x07c80100
           EOF
-          cat $D/offsets.mk
-          ls -la $D/prebuilt/ $D/prebuilt/dtb/
+          # критичные экспорты для VAB-устройства на fox_12.1 [[wiki building tips E/F/J]]
+          cat >> $D/vendorsetup.sh << 'EOF'
+          export FOX_AB_DEVICE=1
+          export FOX_VIRTUAL_AB_DEVICE=1
+          export OF_DEFAULT_KEYMASTER_VERSION=4.1
+          export FOX_VANILLA_BUILD=1
+          export OF_FORCE_PREBUILT_KERNEL=1
+          EOF
 
       - name: build
         run: |
           cd ~/fox
           source build/envsetup.sh
           lunch omni_HNCRT-M1-eng
-          mka recoveryimage -j$(nproc)
+          export USE_CCACHE=1 && ccache -M 5G
+          mka recoveryimage -j$(nproc) 2>&1 | tee build.log
 
       - uses: actions/upload-artifact@v4
         with:
           name: recovery
-          path: ~/fox/out/target/product/HNCRT-M1/recovery.img
+          path: |
+            ~/fox/out/target/product/HNCRT-M1/recovery.img
+            ~/fox/out/target/product/HNCRT-M1/OrangeFox-*.img
+            ~/fox/build.log
