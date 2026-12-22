@@ -30,11 +30,15 @@ jobs:
 
       - name: inject device tree
         run: |
-          D=~/fox/device/honor/HNCRT-M1
+          D=~/fox/device/honor/HNCRTM1
           mkdir -p $D/prebuilt/dtb $D/vendor_recovery
           cp $GITHUB_WORKSPACE/*.mk $D/
           cp $GITHUB_WORKSPACE/recovery.fstab $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
           cp -r $GITHUB_WORKSPACE/vendor_recovery/* $D/vendor_recovery/ 2>/dev/null || true
+          # lunch ломается на дефисе в имени — переименовываем на раннере, ПК не трогаем
+          mv $D/omni_HNCRT-M1.mk $D/omni_HNCRTM1.mk 2>/dev/null || true
+          sed -i 's/HNCRT-M1/HNCRTM1/g' $D/*.mk
+          # чистим CRLF/BOM из файлов, пришедших из Windows
           find $D -maxdepth 1 -type f \( -name '*.mk' -o -name '*.rc' -o -name '*.fstab' \) \
             -exec sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' {} +
           cat > $D/vendorsetup.sh << 'EOF'
@@ -45,13 +49,15 @@ jobs:
           export FOX_VANILLA_BUILD=1
           export OF_FORCE_PREBUILT_KERNEL=1
           EOF
-          echo "=== vendorsetup.sh ==="; cat -A $D/vendorsetup.sh
+          echo "=== tree files ==="; ls -la $D/
+          echo "=== AndroidProducts.mk ==="; cat $D/AndroidProducts.mk
+          echo "=== omni mk head ==="; head -5 $D/omni_HNCRTM1.mk
 
       - name: unpack boot_a -> kernel/dtb
         run: |
           python3 << 'PYEOF'
           import struct, os
-          D = os.path.expanduser('~/fox/device/honor/HNCRT-M1')
+          D = os.path.expanduser('~/fox/device/honor/HNCRTM1')
           os.makedirs(D+'/prebuilt/dtb', exist_ok=True)
           src = os.environ['GITHUB_WORKSPACE'] + '/boot_a.img'
           if not os.path.exists(src):
@@ -81,7 +87,7 @@ jobs:
           set +e
           cd ~/fox
           source build/envsetup.sh
-          lunch omni_HNCRT-M1-eng
+          lunch omni_HNCRTM1-eng
           export USE_CCACHE=1 && ccache -M 5G
           mka recoveryimage -j$(nproc) 2>&1 | tee build.log
           exit 0
@@ -90,6 +96,6 @@ jobs:
         with:
           name: recovery
           path: |
-            ~/fox/out/target/product/HNCRT-M1/recovery.img
-            ~/fox/out/target/product/HNCRT-M1/OrangeFox-*.img
+            ~/fox/out/target/product/HNCRTM1/recovery.img
+            ~/fox/out/target/product/HNCRTM1/OrangeFox-*.img
             ~/fox/build.log
