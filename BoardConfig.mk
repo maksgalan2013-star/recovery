@@ -67,4 +67,8 @@ TW_INCLUDE_LIBRESETPROP := true
 TW_INCLUDE_REPACKTOOLS := true
 TW_HAS_MTP := true
 
--include $(LOCAL_PATH)/FoxBoardConfig.mk
+-include $(LOCAL_PATH)/FoxBoardConfig.mk 
+# === Display / TWRP theme === 
+TARGET_SCREEN_HEIGHT := 2388 
+TARGET_SCREEN_WIDTH := 1080 
+TW_THEME := portrait_hdpi 
