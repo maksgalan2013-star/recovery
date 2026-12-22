@@ -55,7 +55,7 @@ jobs:
             "TARGET_2ND_ARCH=arm" "TARGET_2ND_ARCH_VARIANT=armv8-a" "TARGET_2ND_CPU_VARIANT=generic" \
             "TARGET_SUPPORTS_64_BIT_APPS=true" "TARGET_SUPPORTS_32_BIT_APPS=true" \
             "BOARD_RECOVERYIMAGE_PARTITION_SIZE=47185920" "BOARD_BOOT_HEADER_VERSION=4" \
-            "BOARD_AVB_ENABLE=false" "BOARD_INCLUDE_DTB_IN_BOOTIMG=false" \
+            "BOARD_AVB_ENABLE=false" \
             "TARGET_SCREEN_HEIGHT=2388" "TARGET_SCREEN_WIDTH=1080" "TW_THEME=portrait_hdpi"; do
             K="${KV%%=*}"; V="${KV#*=}"
             grep -q "^${K} *:?=" $D/BoardConfig.mk 2>/dev/null || echo "${K} := ${V}" >> $D/BoardConfig.mk
@@ -95,12 +95,21 @@ jobs:
           ko = ps; ro = al(ko+ks,ps); do = al(ro+rs,ps)
           open(D+'/prebuilt/kernel','wb').write(data[ko:ko+ks])
           ds = struct.unpack('<I', data[0x4C:0x50])[0] if hv>=3 else 0
-          if ds>0: open(D+'/prebuilt/dtb/dtb.img','wb').write(data[do:do+ds])
           open(D+'/offsets.mk','w').write(
               'BOARD_KERNEL_PAGESIZE := %d\nBOARD_HEADER_VERSION := %d\n'
               'BOARD_KERNEL_BASE := 0x40000000\nBOARD_KERNEL_OFFSET := 0x00008000\n'
               'BOARD_RAMDISK_OFFSET := 0x08080000\nBOARD_TAGS_OFFSET := 0x07880100\n'
               'BOARD_DTB_OFFSET := 0x07c80100\n' % (ps,hv))
+          # DTB лежит не в boot_a, а в recovery_a (формат vendor_boot v4)
+          v = open(os.environ['GITHUB_WORKSPACE'] + '/recovery_a.img','rb').read()
+          assert v[:8] == b'VNDRBOOT'
+          u = lambda o: struct.unpack('<I', v[o:o+4])[0]
+          vps, vrs, vhs, dsz = u(12), u(24), u(2096), u(2100)
+          off = al(vhs,vps) + al(vrs,vps)
+          dtb = v[off:off+dsz]
+          assert dtb[:4] in (bytes.fromhex('d00dfeed'), bytes.fromhex('d7b7ab1e')), 'bad dtb'
+          open(D+'/prebuilt/dtb/mt6768.dtb','wb').write(dtb)
+          print('dtb from recovery_a: %d bytes' % len(dtb))
           print('boot_a: ps=%d hv=%d ks=%d rs=%d ds=%d'%(ps,hv,ks,rs,ds))
           PYEOF
 
