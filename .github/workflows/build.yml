@@ -115,11 +115,13 @@ jobs:
 
       - name: build
         run: |
+          set +e            # envsetup.sh не переносит строгий режим
           set -o pipefail
           cd ~/fox
           source build/envsetup.sh
           lunch twrp_HNCRTM1-eng || exit 1
           echo "=== TARGET_PRODUCT=$TARGET_PRODUCT ==="
+          [ "$TARGET_PRODUCT" = "twrp_HNCRTM1" ] || { echo "lunch failed"; exit 1; }
           export USE_CCACHE=1 && ccache -M 5G
           mka recoveryimage -j$(nproc) 2>&1 | tee build.log
 
