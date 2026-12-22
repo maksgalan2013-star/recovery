@@ -35,7 +35,6 @@ jobs:
           cp $GITHUB_WORKSPACE/*.mk $D/ 2>/dev/null || true
           cp $GITHUB_WORKSPACE/recovery.fstab $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
           cp -r $GITHUB_WORKSPACE/vendor_recovery/* $D/vendor_recovery/ 2>/dev/null || true
-          # omni mk генерим на раннере — не зависим от имени/наличия файла в репо
           rm -f $D/omni_HNCRT-M1.mk $D/omni_HNCRTM1.mk
           cat > $D/omni_HNCRTM1.mk << 'EOF'
           $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
@@ -50,6 +49,8 @@ jobs:
           PRODUCT_MAKEFILES := $(LOCAL_DIR)/omni_HNCRTM1.mk
           COMMON_LUNCH_CHOICES := omni_HNCRTM1-eng
           EOF
+          # тему экрана дописываем на раннере — гарантированно, независимо от репо
+          printf '\nTARGET_SCREEN_HEIGHT := 2388\nTARGET_SCREEN_WIDTH := 1080\nTW_THEME := portrait_hdpi\n' >> $D/BoardConfig.mk
           sed -i 's|\$(LOCAL_PATH)|device/honor/HNCRTM1|g' $D/*.mk
           find $D -maxdepth 1 -type f \( -name '*.mk' -o -name '*.rc' -o -name '*.fstab' \) \
             -exec sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' {} +
@@ -62,8 +63,8 @@ jobs:
           export OF_FORCE_PREBUILT_KERNEL=1
           EOF
           echo "=== tree files ==="; ls -la $D/
-          echo "=== omni ==="; cat $D/omni_HNCRTM1.mk
           echo "=== device.mk present? ==="; test -f $D/device.mk && echo YES || echo NO
+          echo "=== TW_THEME in BoardConfig ==="; grep -n 'TW_THEME\|SCREEN_' $D/BoardConfig.mk
 
       - name: unpack boot_a -> kernel/dtb
         run: |
