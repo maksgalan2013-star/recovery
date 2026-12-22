@@ -49,7 +49,8 @@ jobs:
           PRODUCT_MAKEFILES := $(LOCAL_DIR)/omni_HNCRTM1.mk
           COMMON_LUNCH_CHOICES := omni_HNCRTM1-eng
           EOF
-          printf '\nTARGET_ARCH := arm64\nTARGET_ARCH_VARIANT := armv8-a\nTARGET_CPU_VARIANT := generic\nTARGET_2ND_ARCH := arm\nTARGET_2ND_ARCH_VARIANT := armv8-a\nTARGET_2ND_CPU_VARIANT := generic\nTARGET_SUPPORTS_64_BIT_APPS := true\nTARGET_SUPPORTS_32_BIT_APPS := true\nTARGET_SCREEN_HEIGHT := 2388\nTARGET_SCREEN_WIDTH := 1080\nTW_THEME := portrait_hdpi\nBOARD_RECOVERYIMAGE_PARTITION_SIZE := 47185920\nBOARD_BOOT_HEADER_VERSION := 4\nBOARD_AVB_ENABLE := false\n' >> $D/BoardConfig.mk
+          # Добавляем BOARD_INCLUDE_DTB_IN_BOOTIMG := false (DTB в отдельном разделе dtbo_a, не в boot)
+          printf '\nTARGET_ARCH := arm64\nTARGET_ARCH_VARIANT := armv8-a\nTARGET_CPU_VARIANT := generic\nTARGET_2ND_ARCH := arm\nTARGET_2ND_ARCH_VARIANT := armv8-a\nTARGET_2ND_CPU_VARIANT := generic\nTARGET_SUPPORTS_64_BIT_APPS := true\nTARGET_SUPPORTS_32_BIT_APPS := true\nTARGET_SCREEN_HEIGHT := 2388\nTARGET_SCREEN_WIDTH := 1080\nTW_THEME := portrait_hdpi\nBOARD_RECOVERYIMAGE_PARTITION_SIZE := 47185920\nBOARD_BOOT_HEADER_VERSION := 4\nBOARD_INCLUDE_DTB_IN_BOOTIMG := false\n' >> $D/BoardConfig.mk
           sed -i 's|\$(LOCAL_PATH)|device/honor/HNCRTM1|g' $D/*.mk
           find $D -maxdepth 1 -type f \( -name '*.mk' -o -name '*.rc' -o -name '*.fstab' \) \
             -exec sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' {} +
