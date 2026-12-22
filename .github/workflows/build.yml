@@ -49,8 +49,18 @@ jobs:
           PRODUCT_MAKEFILES := $(LOCAL_DIR)/omni_HNCRTM1.mk
           COMMON_LUNCH_CHOICES := omni_HNCRTM1-eng
           EOF
-          # Добавляем BOARD_INCLUDE_DTB_IN_BOOTIMG := false (DTB в отдельном разделе dtbo_a, не в boot)
-          printf '\nTARGET_ARCH := arm64\nTARGET_ARCH_VARIANT := armv8-a\nTARGET_CPU_VARIANT := generic\nTARGET_2ND_ARCH := arm\nTARGET_2ND_ARCH_VARIANT := armv8-a\nTARGET_2ND_CPU_VARIANT := generic\nTARGET_SUPPORTS_64_BIT_APPS := true\nTARGET_SUPPORTS_32_BIT_APPS := true\nTARGET_SCREEN_HEIGHT := 2388\nTARGET_SCREEN_WIDTH := 1080\nTW_THEME := portrait_hdpi\nBOARD_RECOVERYIMAGE_PARTITION_SIZE := 47185920\nBOARD_BOOT_HEADER_VERSION := 4\nBOARD_INCLUDE_DTB_IN_BOOTIMG := false\n' >> $D/BoardConfig.mk
+          # Базовые переменные (добавляем только если их нет)
+          for KV in \
+            "TARGET_ARCH=arm64" "TARGET_ARCH_VARIANT=armv8-a" "TARGET_CPU_VARIANT=generic" \
+            "TARGET_2ND_ARCH=arm" "TARGET_2ND_ARCH_VARIANT=armv8-a" "TARGET_2ND_CPU_VARIANT=generic" \
+            "TARGET_SUPPORTS_64_BIT_APPS=true" "TARGET_SUPPORTS_32_BIT_APPS=true" \
+            "BOARD_RECOVERYIMAGE_PARTITION_SIZE=47185920" "BOARD_BOOT_HEADER_VERSION=4" \
+            "TARGET_SCREEN_HEIGHT=2388" "TARGET_SCREEN_WIDTH=1080" "TW_THEME=portrait_hdpi"; do
+            K="${KV%%=*}"; V="${KV#*=}"
+            grep -q "^${K}\s*:=" $D/BoardConfig.mk 2>/dev/null || echo "${K} := ${V}" >> $D/BoardConfig.mk
+          done
+          # Если BoardConfig пустой/отсутствует — создаём минимальный с нашими переменными
+          [ -s $D/BoardConfig.mk ] || printf 'TARGET_ARCH := arm64\nTARGET_ARCH_VARIANT := armv8-a\nTARGET_CPU_VARIANT := generic\nTARGET_2ND_ARCH := arm\nTARGET_2ND_ARCH_VARIANT := armv8-a\nTARGET_2ND_CPU_VARIANT := generic\nTARGET_SUPPORTS_64_BIT_APPS := true\nTARGET_SUPPORTS_32_BIT_APPS := true\nTARGET_SCREEN_HEIGHT := 2388\nTARGET_SCREEN_WIDTH := 1080\nTW_THEME := portrait_hdpi\nBOARD_RECOVERYIMAGE_PARTITION_SIZE := 47185920\nBOARD_BOOT_HEADER_VERSION := 4\n' > $D/BoardConfig.mk
           sed -i 's|\$(LOCAL_PATH)|device/honor/HNCRTM1|g' $D/*.mk
           find $D -maxdepth 1 -type f \( -name '*.mk' -o -name '*.rc' -o -name '*.fstab' \) \
             -exec sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' {} +
@@ -62,7 +72,8 @@ jobs:
           export FOX_VANILLA_BUILD=1
           export OF_FORCE_PREBUILT_KERNEL=1
           EOF
-          echo "=== BoardConfig tail ==="; tail -18 $D/BoardConfig.mk
+          echo "=== BoardConfig.mk FULL ==="; cat $D/BoardConfig.mk
+          echo "=== TW_THEME grep ==="; grep -n 'TW_THEME\|SCREEN_' $D/BoardConfig.mk
 
       - name: unpack boot_a -> kernel/dtb
         run: |
@@ -100,6 +111,7 @@ jobs:
           source build/envsetup.sh
           lunch omni_HNCRTM1-eng
           echo "=== TARGET_PRODUCT=$TARGET_PRODUCT ==="
+          echo "=== TW_THEME at build time: $TW_THEME ==="
           export USE_CCACHE=1 && ccache -M 5G
           mka recoveryimage -j$(nproc) 2>&1 | tee build.log
           exit 0
