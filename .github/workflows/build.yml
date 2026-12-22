@@ -49,7 +49,7 @@ jobs:
           PRODUCT_MAKEFILES := $(LOCAL_DIR)/omni_HNCRTM1.mk
           COMMON_LUNCH_CHOICES := omni_HNCRTM1-eng
           EOF
-          printf '\nTARGET_ARCH := arm64\nTARGET_ARCH_VARIANT := armv8-a\nTARGET_CPU_VARIANT := generic\nTARGET_2ND_ARCH := arm\nTARGET_2ND_ARCH_VARIANT := armv8-a\nTARGET_2ND_CPU_VARIANT := generic\nTARGET_SUPPORTS_64_BIT_APPS := true\nTARGET_SUPPORTS_32_BIT_APPS := true\nTARGET_SCREEN_HEIGHT := 2388\nTARGET_SCREEN_WIDTH := 1080\nTW_THEME := portrait_hdpi\n' >> $D/BoardConfig.mk
+          printf '\nTARGET_ARCH := arm64\nTARGET_ARCH_VARIANT := armv8-a\nTARGET_CPU_VARIANT := generic\nTARGET_2ND_ARCH := arm\nTARGET_2ND_ARCH_VARIANT := armv8-a\nTARGET_2ND_CPU_VARIANT := generic\nTARGET_SUPPORTS_64_BIT_APPS := true\nTARGET_SUPPORTS_32_BIT_APPS := true\nTARGET_SCREEN_HEIGHT := 2388\nTARGET_SCREEN_WIDTH := 1080\nTW_THEME := portrait_hdpi\nAB_OTA_UPDATER := true\nBOARD_RECOVERYIMAGE_PARTITION_SIZE := 100663296\nBOARD_BOOT_HEADER_VERSION := 4\n' >> $D/BoardConfig.mk
           sed -i 's|\$(LOCAL_PATH)|device/honor/HNCRTM1|g' $D/*.mk
           find $D -maxdepth 1 -type f \( -name '*.mk' -o -name '*.rc' -o -name '*.fstab' \) \
             -exec sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' {} +
@@ -61,8 +61,7 @@ jobs:
           export FOX_VANILLA_BUILD=1
           export OF_FORCE_PREBUILT_KERNEL=1
           EOF
-          echo "=== BoardConfig tail ==="; tail -15 $D/BoardConfig.mk
-          echo "=== device.mk present? ==="; test -f $D/device.mk && echo YES || echo NO
+          echo "=== BoardConfig tail ==="; tail -18 $D/BoardConfig.mk
 
       - name: unpack boot_a -> kernel/dtb
         run: |
@@ -110,4 +109,5 @@ jobs:
           path: |
             ~/fox/out/target/product/HNCRTM1/recovery.img
             ~/fox/out/target/product/HNCRTM1/OrangeFox-*.img
+            ~/fox/out/target/product/HNCRTM1/OrangeFox-*.zip
             ~/fox/build.log
