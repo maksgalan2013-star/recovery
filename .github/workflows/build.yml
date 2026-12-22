@@ -35,8 +35,10 @@ jobs:
           cp $GITHUB_WORKSPACE/*.mk $D/
           cp $GITHUB_WORKSPACE/recovery.fstab $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
           cp -r $GITHUB_WORKSPACE/vendor_recovery/* $D/vendor_recovery/ 2>/dev/null || true
-          # ВАЖНО: не копируем vendorsetup.sh из репо и генерим его на раннере чистым LF.
-          # lunch падает именно на source vendorsetup.sh (CRLF/BOM/add_lunch_combo под bash -e).
+          # чистим CRLF/BOM из файлов, пришедших из Windows
+          find $D -maxdepth 1 -type f \( -name '*.mk' -o -name '*.rc' -o -name '*.fstab' \) \
+            -exec sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' {} +
+          # vendorsetup.sh генерим на раннере — lunch не упадёт на CRLF/BOM/add_lunch_combo
           cat > $D/vendorsetup.sh << 'EOF'
           export ALLOW_MISSING_DEPENDENCIES=true
           export FOX_AB_DEVICE=1
@@ -45,56 +47,35 @@ jobs:
           export FOX_VANILLA_BUILD=1
           export OF_FORCE_PREBUILT_KERNEL=1
           EOF
-          find $D -maxdepth 1 -type f \( -name '*.mk' -o -name '*.rc' -o -name '*.fstab' \) \
-            -exec sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' {} +
-          echo "=== vendorsetup.sh bytes ==="; cat -A $D/vendorsetup.sh | head -3
+          echo "=== vendorsetup.sh ==="; cat -A $D/vendorsetup.sh
 
-      - name: unpack recovery (boot_a if present, else recovery_a)
+      - name: unpack boot_a -> kernel/dtb
         run: |
           python3 << 'PYEOF'
           import struct, os
           D = os.path.expanduser('~/fox/device/honor/HNCRT-M1')
           os.makedirs(D+'/prebuilt/dtb', exist_ok=True)
-          def al(x,p): return ((x+p-1)//p)*p
-          def parse_android(data):
-              ks = struct.unpack('<I', data[0x08:0x0C])[0]
-              rs = struct.unpack('<I', data[0x10:0x14])[0]
-              ps = struct.unpack('<I', data[0x20:0x24])[0]
-              hv = struct.unpack('<I', data[0x24:0x28])[0]
-              ko = ps; ro = al(ko+ks,ps); do = al(ro+rs,ps)
-              k = data[ko:ko+ks]; d = b''
-              if hv>=3:
-                  ds = struct.unpack('<I', data[0x4C:0x50])[0]
-                  if ds>0: d = data[do:do+ds]
-              return k, d, ps, hv
-          def parse_vndr(data):
-              hv = struct.unpack('<I', data[0x08:0x0C])[0]
-              ps = struct.unpack('<I', data[0x0C:0x10])[0]
-              hs = struct.unpack('<I', data[0x20:0x24])[0]
-              ds = struct.unpack('<I', data[0x24:0x28])[0]
-              ko = al(hs,ps)
-              k = data[ko:ko+ (len(data)-ko-ds) if ds else (len(data)-ko)]
-              d = data[-ds:] if ds>0 else b''
-              return k, d, ps, hv
-          boot = os.environ['GITHUB_WORKSPACE'] + '/boot_a.img'
-          rec  = os.environ['GITHUB_WORKSPACE'] + '/recovery_a.img'
-          src = boot if os.path.exists(boot) else rec
+          src = os.environ['GITHUB_WORKSPACE'] + '/boot_a.img'
+          if not os.path.exists(src):
+              raise SystemExit('boot_a.img not found — add it to repo')
           data = open(src,'rb').read()
-          magic = data[:8]
-          if magic == b'ANDROID!':
-              k,d,ps,hv = parse_android(data)
-          elif magic == b'VNDRBOOT':
-              k,d,ps,hv = parse_vndr(data)
-          else:
-              raise SystemExit('Unknown magic '+str(magic))
-          open(D+'/prebuilt/kernel','wb').write(k)
-          if d: open(D+'/prebuilt/dtb/dtb.img','wb').write(d)
+          if data[:8] != b'ANDROID!':
+              raise SystemExit('boot_a magic is '+str(data[:8])+', expected ANDROID!')
+          def al(x,p): return ((x+p-1)//p)*p
+          ks = struct.unpack('<I', data[0x08:0x0C])[0]
+          rs = struct.unpack('<I', data[0x10:0x14])[0]
+          ps = struct.unpack('<I', data[0x20:0x24])[0] or 4096
+          hv = struct.unpack('<I', data[0x28:0x2C])[0]
+          ko = ps; ro = al(ko+ks,ps); do = al(ro+rs,ps)
+          open(D+'/prebuilt/kernel','wb').write(data[ko:ko+ks])
+          ds = struct.unpack('<I', data[0x4C:0x50])[0] if hv>=3 else 0
+          if ds>0: open(D+'/prebuilt/dtb/dtb.img','wb').write(data[do:do+ds])
           open(D+'/offsets.mk','w').write(
               'BOARD_KERNEL_PAGESIZE := %d\nBOARD_HEADER_VERSION := %d\n'
               'BOARD_KERNEL_BASE := 0x40000000\nBOARD_KERNEL_OFFSET := 0x00008000\n'
               'BOARD_RAMDISK_OFFSET := 0x08080000\nBOARD_TAGS_OFFSET := 0x07880100\n'
               'BOARD_DTB_OFFSET := 0x07c80100\n' % (ps,hv))
-          print('src=%s magic=%s kernel=%d dtb=%d'%(os.path.basename(src),magic,len(k),len(d)))
+          print('boot_a: ps=%d hv=%d ks=%d rs=%d ds=%d'%(ps,hv,ks,rs,ds))
           PYEOF
 
       - name: build
