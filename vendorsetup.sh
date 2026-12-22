@@ -1,5 +1,6 @@
-#!/bin/bash
-# Honor CRT-LX1 (HNCRT-M1) — OrangeFox device setup
-# lunch-комбо объявлен в AndroidProducts.mk (COMMON_LUNCH_CHOICES).
-# add_lunch_combo в fox_12.1 = fatal error, его тут быть не должно.
 export ALLOW_MISSING_DEPENDENCIES=true
+export FOX_AB_DEVICE=1
+export FOX_VIRTUAL_AB_DEVICE=1
+export OF_DEFAULT_KEYMASTER_VERSION=4.1
+export FOX_VANILLA_BUILD=1
+export OF_FORCE_PREBUILT_KERNEL=1
