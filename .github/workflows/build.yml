@@ -51,7 +51,7 @@ jobs:
           EOF
           # Добавляем ТОЛЬКО недостающие переменные, НЕ трогаем архитектуру (она уже правильная в твоём BoardConfig)
           grep -q '^BOARD_RECOVERYIMAGE_PARTITION_SIZE' $D/BoardConfig.mk || printf 'BOARD_RECOVERYIMAGE_PARTITION_SIZE := 47185920\n' >> $D/BoardConfig.mk
-          grep -q '^BOARD_BOOT_HEADER_VERSION' $D/BoardConfig.mk || printf 'BOARD_BOOT_HEADER_VERSION := 4\n' >> $D/BoardConfig.mk
+          grep -q '^BOARD_BOOT_HEADER_VERSION' $D/BoardConfig.mk || printf 'BOARD_BOOT_HEADER_VERSION := 4\nBOARD_AVB_ENABLE := false\n' >> $D/BoardConfig.mk
           grep -q '^TW_THEME' $D/BoardConfig.mk || printf 'TW_THEME := portrait_hdpi\n' >> $D/BoardConfig.mk
           grep -q '^TARGET_SCREEN_WIDTH' $D/BoardConfig.mk || printf 'TARGET_SCREEN_WIDTH := 1080\n' >> $D/BoardConfig.mk
           grep -q '^TARGET_SCREEN_HEIGHT' $D/BoardConfig.mk || printf 'TARGET_SCREEN_HEIGHT := 2388\n' >> $D/BoardConfig.mk
