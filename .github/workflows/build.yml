@@ -32,12 +32,24 @@ jobs:
         run: |
           D=~/fox/device/honor/HNCRTM1
           mkdir -p $D/prebuilt/dtb $D/vendor_recovery
-          cp $GITHUB_WORKSPACE/*.mk $D/
+          cp $GITHUB_WORKSPACE/*.mk $D/ 2>/dev/null || true
           cp $GITHUB_WORKSPACE/recovery.fstab $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
           cp -r $GITHUB_WORKSPACE/vendor_recovery/* $D/vendor_recovery/ 2>/dev/null || true
-          mv $D/omni_HNCRT-M1.mk $D/omni_HNCRTM1.mk 2>/dev/null || true
-          sed -i 's/HNCRT-M1/HNCRTM1/g' $D/*.mk
-          # LOCAL_PATH пуст в product-mk -> "/device.mk". Заменяем на явный путь.
+          # omni mk генерим на раннере — не зависим от имени/наличия файла в репо
+          rm -f $D/omni_HNCRT-M1.mk $D/omni_HNCRTM1.mk
+          cat > $D/omni_HNCRTM1.mk << 'EOF'
+          $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
+          $(call inherit-product, device/honor/HNCRTM1/device.mk)
+          PRODUCT_NAME := omni_HNCRTM1
+          PRODUCT_DEVICE := HNCRTM1
+          PRODUCT_BRAND := HONOR
+          PRODUCT_MODEL := CRT-LX1
+          PRODUCT_MANUFACTURER := HONOR
+          EOF
+          cat > $D/AndroidProducts.mk << 'EOF'
+          PRODUCT_MAKEFILES := $(LOCAL_DIR)/omni_HNCRTM1.mk
+          COMMON_LUNCH_CHOICES := omni_HNCRTM1-eng
+          EOF
           sed -i 's|\$(LOCAL_PATH)|device/honor/HNCRTM1|g' $D/*.mk
           find $D -maxdepth 1 -type f \( -name '*.mk' -o -name '*.rc' -o -name '*.fstab' \) \
             -exec sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' {} +
@@ -49,8 +61,9 @@ jobs:
           export FOX_VANILLA_BUILD=1
           export OF_FORCE_PREBUILT_KERNEL=1
           EOF
-          echo "=== omni mk ==="; cat $D/omni_HNCRTM1.mk
-          echo "=== BoardConfig TW_THEME ==="; grep -n 'TW_THEME\|SCREEN_' $D/BoardConfig.mk
+          echo "=== tree files ==="; ls -la $D/
+          echo "=== omni ==="; cat $D/omni_HNCRTM1.mk
+          echo "=== device.mk present? ==="; test -f $D/device.mk && echo YES || echo NO
 
       - name: unpack boot_a -> kernel/dtb
         run: |
