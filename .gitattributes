@@ -1,0 +1,3 @@
+* -text
+*.img binary
+vendor_recovery/** binary

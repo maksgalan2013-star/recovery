@@ -35,19 +35,20 @@ jobs:
           cp $GITHUB_WORKSPACE/*.mk $D/ 2>/dev/null || true
           cp $GITHUB_WORKSPACE/recovery.fstab $GITHUB_WORKSPACE/init.recovery.mt6768.rc $D/
           cp -r $GITHUB_WORKSPACE/vendor_recovery/* $D/vendor_recovery/ 2>/dev/null || true
-          rm -f $D/omni_HNCRT-M1.mk $D/omni_HNCRTM1.mk
-          cat > $D/omni_HNCRTM1.mk << 'EOF'
+          rm -f $D/omni_*.mk $D/twrp_*.mk
+          cat > $D/twrp_HNCRTM1.mk << 'EOF'
           $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
           $(call inherit-product, device/honor/HNCRTM1/device.mk)
-          PRODUCT_NAME := omni_HNCRTM1
+          $(call inherit-product, vendor/twrp/config/common.mk)
+          PRODUCT_NAME := twrp_HNCRTM1
           PRODUCT_DEVICE := HNCRTM1
           PRODUCT_BRAND := HONOR
           PRODUCT_MODEL := CRT-LX1
           PRODUCT_MANUFACTURER := HONOR
           EOF
           cat > $D/AndroidProducts.mk << 'EOF'
-          PRODUCT_MAKEFILES := $(LOCAL_DIR)/omni_HNCRTM1.mk
-          COMMON_LUNCH_CHOICES := omni_HNCRTM1-eng
+          PRODUCT_MAKEFILES := $(LOCAL_DIR)/twrp_HNCRTM1.mk
+          COMMON_LUNCH_CHOICES := twrp_HNCRTM1-eng
           EOF
           for KV in \
             "TARGET_ARCH=arm64" "TARGET_ARCH_VARIANT=armv8-a" "TARGET_CPU_VARIANT=generic" \
@@ -105,16 +106,16 @@ jobs:
 
       - name: build
         run: |
-          set +e
+          set -o pipefail
           cd ~/fox
           source build/envsetup.sh
-          lunch omni_HNCRTM1-eng
+          lunch twrp_HNCRTM1-eng || exit 1
           echo "=== TARGET_PRODUCT=$TARGET_PRODUCT ==="
           export USE_CCACHE=1 && ccache -M 5G
           mka recoveryimage -j$(nproc) 2>&1 | tee build.log
-          exit 0
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: recovery
           path: |
