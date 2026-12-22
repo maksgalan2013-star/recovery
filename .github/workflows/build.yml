@@ -49,8 +49,7 @@ jobs:
           PRODUCT_MAKEFILES := $(LOCAL_DIR)/omni_HNCRTM1.mk
           COMMON_LUNCH_CHOICES := omni_HNCRTM1-eng
           EOF
-          # MT6769 = arm64. Перезаписываем неверные 32-bit arch + тему (последнее := выигрывает)
-          printf '\nTARGET_ARCH := arm64\nTARGET_ARCH_VARIANT := armv8-a\nTARGET_CPU_VARIANT := generic\nTARGET_2ND_ARCH := arm\nTARGET_2ND_ARCH_VARIANT := armv8-a\nTARGET_2ND_CPU_VARIANT := generic\nTARGET_SCREEN_HEIGHT := 2388\nTARGET_SCREEN_WIDTH := 1080\nTW_THEME := portrait_hdpi\n' >> $D/BoardConfig.mk
+          printf '\nTARGET_ARCH := arm64\nTARGET_ARCH_VARIANT := armv8-a\nTARGET_CPU_VARIANT := generic\nTARGET_2ND_ARCH := arm\nTARGET_2ND_ARCH_VARIANT := armv8-a\nTARGET_2ND_CPU_VARIANT := generic\nTARGET_SUPPORTS_64_BIT_APPS := true\nTARGET_SUPPORTS_32_BIT_APPS := true\nTARGET_SCREEN_HEIGHT := 2388\nTARGET_SCREEN_WIDTH := 1080\nTW_THEME := portrait_hdpi\n' >> $D/BoardConfig.mk
           sed -i 's|\$(LOCAL_PATH)|device/honor/HNCRTM1|g' $D/*.mk
           find $D -maxdepth 1 -type f \( -name '*.mk' -o -name '*.rc' -o -name '*.fstab' \) \
             -exec sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' {} +
@@ -62,7 +61,7 @@ jobs:
           export FOX_VANILLA_BUILD=1
           export OF_FORCE_PREBUILT_KERNEL=1
           EOF
-          echo "=== arch+theme in BoardConfig ==="; grep -n 'TARGET_ARCH\|ARCH_VARIANT\|TW_THEME\|SCREEN_' $D/BoardConfig.mk
+          echo "=== BoardConfig tail ==="; tail -15 $D/BoardConfig.mk
           echo "=== device.mk present? ==="; test -f $D/device.mk && echo YES || echo NO
 
       - name: unpack boot_a -> kernel/dtb
