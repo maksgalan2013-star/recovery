@@ -61,7 +61,12 @@ TW_DEFAULT_LANGUAGE := ru
 TW_EXTRA_LANGUAGES := true
 
 # === Crypto (FBE v2 + metadata) ===
+TW_INCLUDE_CRYPTO := true
+TW_INCLUDE_CRYPTO_FBE := true
+TW_USE_FSCRYPT_POLICY := 2
 TW_INCLUDE_FBE_METADATA_DECRYPT := true
+# battery level straight from /sys/class/power_supply
+TW_USE_LEGACY_BATTERY_SERVICES := true
 TW_INCLUDE_RESETPROP := true
 TW_INCLUDE_LIBRESETPROP := true
 TW_INCLUDE_REPACKTOOLS := true
